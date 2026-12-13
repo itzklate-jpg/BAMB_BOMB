@@ -1,0 +1,2 @@
+Optional: put your own background song in this folder and name it  bgm  (bgm.mp3, bgm.wav or bgm.ogg).
+The game plays it instead of the built-in music. Use only music you have the rights to.
