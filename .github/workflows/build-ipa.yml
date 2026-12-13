@@ -1,41 +1,20 @@
-# The name you will see in the "Actions" tab on GitHub.
 name: Build IPA
 
-# WHEN does this run?
 on:
-  workflow_dispatch:      # gives you a manual "Run workflow" button
+  workflow_dispatch:
   push:
-    branches: [main]      # and also runs every time you push to the main branch
+    branches: [main]
 
 jobs:
-  # ---------------------------------------------------------------
-  # JOB 1: Unity turns your project into an Xcode project.
-  # GameCI uses Docker, which only works on Linux runners, so this
-  # job runs on Ubuntu. (Unity can export an iOS project from Linux.)
-  # ---------------------------------------------------------------
   unity-to-xcode:
     name: "1. Unity -> Xcode project"
     runs-on: ubuntu-latest
     steps:
-      # a. Download your repository code onto the runner.
       - name: Check out the repo
         uses: actions/checkout@v4
         with:
-          lfs: true          # harmless if you don't use Git LFS
+          lfs: true
 
-      # b. Save/restore Unity's "Library" folder so the next builds are faster.
-      #    The key changes when your project files change; restore-keys lets
-      #    GitHub reuse the newest older cache as a starting point.
-      - name: Cache Unity Library folder
-        uses: actions/cache@v4
-        with:
-          path: Library
-          key: Library-iOS-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
-          restore-keys: |
-            Library-iOS-
-
-      # c. GameCI opens Unity (no window), activates your free license, and
-      #    runs BuildScript.BuildIOS from Assets/Editor/BuildScript.cs.
       - name: Build iOS with GameCI
         uses: game-ci/unity-builder@v4
         env:
@@ -43,14 +22,13 @@ jobs:
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         with:
+          projectPath: BambBOMB
           targetPlatform: iOS
-          unityVersion: auto                  # reads the version from ProjectSettings/ProjectVersion.txt
-          buildMethod: BuildScript.BuildIOS   # our Editor script
+          unityVersion: auto
+          buildMethod: BuildScript.BuildIOS
           buildsPath: build
           allowDirtyBuild: true
 
-      # Pack the Xcode project into ONE tar file. Uploading a plain folder
-      # would lose the "executable" flag on Xcode's helper scripts.
       - name: Pack Xcode project
         run: sudo tar -czf xcode-project.tar.gz -C build/iOS .
 
@@ -61,14 +39,10 @@ jobs:
           path: xcode-project.tar.gz
           retention-days: 1
 
-  # ---------------------------------------------------------------
-  # JOB 2: A Mac runner compiles the Xcode project WITHOUT signing
-  # and packs the result into an .ipa.
-  # ---------------------------------------------------------------
   xcode-to-ipa:
     name: "2. Xcode -> unsigned IPA"
-    needs: unity-to-xcode        # wait for job 1 to finish
-    runs-on: macos-15            # a Mac in the cloud (has Xcode installed)
+    needs: unity-to-xcode
+    runs-on: macos-15
     steps:
       - name: Download Xcode project
         uses: actions/download-artifact@v4
@@ -81,8 +55,6 @@ jobs:
           tar -xzf xcode-project.tar.gz -C xcode
           ls -la xcode
 
-      # d1. "Archive" = compile the app. All the CODE_SIGN options turn
-      #     signing OFF (Sideloadly will sign it later on your PC).
       - name: Archive with signing disabled
         run: |
           cd xcode
@@ -98,8 +70,6 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             DEVELOPMENT_TEAM=""
 
-      # d2. An .ipa is just a zip with a folder called "Payload" that holds
-      #     the .app. We build that zip by hand.
       - name: Package BambBOMB.ipa
         run: |
           APP_PATH=$(find app.xcarchive/Products/Applications -maxdepth 1 -name "*.app" | head -n 1)
@@ -110,7 +80,6 @@ jobs:
           zip -qry BambBOMB.ipa Payload
           ls -lh BambBOMB.ipa
 
-      # e. Make the .ipa downloadable from the workflow run page.
       - name: Upload BambBOMB.ipa
         uses: actions/upload-artifact@v4
         with:
